@@ -154,9 +154,128 @@ Instead of deleting questionable rows, I created three True/False flags. This ke
 - **Data types:** `reservation_status_date` and `scheduled_arrival_date` were converted to dates, and the three flags are stored as True/False.
 - **Export:** The cleaned data was saved as `dataset/hotel_booking_cleaned.csv`. I read the file back in and confirmed it has the same shape (119,390 × 41) and column names as the cleaned DataFrame.
 
-## 7. Data Limitations
+## 7. Exploratory Data Analysis (In Progress)
 
-- **No original booking ID.** The source data has no booking ID. booking_id is a row number I added, so it can't be matched to the hotels' own records.
+Notebook: `notebooks/02_exploratory_data_analysis.ipynb`
+
+In this EDA, I'm using the cleaned dataset to look for patterns in bookings, cancellations, and prices. I used Pandas to build summary tables and Seaborn/Matplotlib to make charts.
+
+A few terms used below:
+
+- **Cancellation rate:** the share of bookings that were canceled. In this notebook, I count only bookings with a status of `Canceled`. No-Shows are counted separately.
+- **Weighted ADR:** total estimated room revenue divided by total nights stayed. This gives the average price per night, where longer stays count more than short ones. It's a fairer average than just taking the mean of the `adr` column.
+- **Completed booking:** a booking with a status of `Check-Out`, meaning the guest actually stayed.
+
+### Overall Booking Summary
+
+| Hotel | Total bookings | Canceled | Cancellation rate | Weighted ADR (completed stays) |
+|---|---:|---:|---:|---:|
+| City Hotel | 79,330 | 32,186 | 40.6% | 106.50 |
+| Resort Hotel | 40,060 | 10,831 | 27.0% | 96.77 |
+| Overall | 119,390 | 43,017 | 36.0% | — |
+
+- City Hotel has about **66% of all bookings**, nearly twice as many as Resort Hotel. More bookings don't automatically mean more completed stays or more profit.
+- City Hotel also has a much **higher cancellation rate** (40.6% vs. 27.0%).
+- Looking only at completed stays, City Hotel charges a bit more per night on average.
+
+| Hotel | Completed stays | Completion rate | No-Shows | No-Show rate |
+|---|---:|---:|---:|---:|
+| City Hotel | 46,228 | 58.3% | 916 | 1.2% |
+| Resort Hotel | 28,938 | 72.2% | 291 | 0.7% |
+| Overall | 75,166 | 63.0% | 1,207 | 1.0% |
+
+Only about 58% of City Hotel bookings turned into an actual stay, compared with about 72% for Resort Hotel. No-Shows are rare at both hotels (about 1%).
+
+### Cancellations by Market Segment
+
+| Market segment | Bookings | Cancellation rate |
+|---|---:|---:|
+| Groups | 19,811 | 60.7% |
+| Online TA | 56,477 | 35.7% |
+| Offline TA/TO | 24,219 | 33.4% |
+| Aviation | 237 | 17.3% |
+| Corporate | 5,295 | 17.3% |
+| Direct | 12,606 | 13.7% |
+| Complementary | 743 | 11.4% |
+
+*(The `Undefined` segment has only 2 bookings, so I left it out of the chart.)*
+
+- **Group bookings cancel the most.** More than 6 in 10 were canceled.
+- Bookings made through travel agents (online and offline) cancel about a third of the time.
+- **Direct, Corporate, and Aviation bookings cancel the least.** These guests may have firmer travel plans.
+
+### Seasonal Patterns
+
+I looked at the average number of bookings, the cancellation rate, and the weighted ADR for each calendar month (combining all years).
+
+**Bookings per month**
+
+- **City Hotel** is busiest in spring and early fall (peak in **May**, about 4,100 bookings), with a dip in July–August.
+- **Resort Hotel** is fairly steady through the year (about 1,500–1,800 bookings in most months).
+- Both hotels are slowest in **January** and in **November–December**.
+
+**Cancellation rate per month**
+
+- City Hotel's rate stays high all year (about 35%–46%), peaking in **April**.
+- Resort Hotel's rate rises in summer (peak about **33% in August**) and drops to about **14% in January**.
+
+**Price (weighted ADR) per month**
+
+- **Resort Hotel prices swing a lot by season.** The average nightly rate goes from about **49 in January** to about **175 in August**, more than 3 times higher. This matches summer being peak beach/vacation season.
+- **City Hotel prices are steadier**, from about 84 in January to about 122 in May.
+
+### Lead Time and Cancellations
+
+**Lead time** is the number of days between when a booking was made and the arrival date.
+
+The correlation between lead time and cancellation is **0.30**. Correlation measures how strongly two things move together, from -1 to 1. A value of 0.30 means there's a **positive but fairly weak relationship**: bookings made further in advance tend to cancel more, but lead time alone doesn't explain everything.
+
+Grouping bookings by lead time makes the pattern much clearer:
+
+| Lead time | Bookings | Cancellation rate |
+|---|---:|---:|
+| 0–7 days | 19,746 | 7.9% |
+| 8–30 days | 18,960 | 26.5% |
+| 31–90 days | 29,553 | 36.8% |
+| 91–180 days | 26,439 | 43.8% |
+| 181–365 days | 21,544 | 55.1% |
+| More than 365 days | 3,148 | 67.6% |
+
+The cancellation rate goes up steadily with every group. Last-minute bookings (within a week) rarely cancel, while bookings made over a year in advance cancel about 2 out of 3 times.
+
+### Deposit Type and Cancellations
+
+I expected guests who paid a non-refundable deposit to cancel *less*, but the data shows the opposite:
+
+| Deposit type | Bookings | Cancellation rate |
+|---|---:|---:|
+| No Deposit | 104,641 | 27.3% |
+| Non-Refund | 14,587 | 99.1% |
+| Refundable | 162 | 21.6% |
+
+To dig into this, I compared deposit type with market segment. Almost all Non-Refund bookings came from **Groups (9,172)** and **Offline TA/TO (5,006)**, and nearly all of them were canceled (over 99% in both segments). This looks more like how these group or agency bookings were recorded than normal guest behavior, so I don't think it means non-refundable deposits *cause* cancellations. The Refundable group is very small (162 bookings), so its rate isn't very reliable.
+
+### Returning vs. New Guests
+
+| Guest type | Bookings | Cancellation rate | Avg. nights (completed stays) | Avg. estimated room revenue (completed stays) |
+|---|---:|---:|---:|---:|
+| New guest | 115,580 | 36.8% | 3.46 | 356.65 |
+| Returning guest | 3,810 | 13.3% | 1.85 | 164.11 |
+
+- **Returning guests cancel much less** (13.3% vs. 36.8%).
+- However, they have **shorter stays** and bring in **less estimated revenue per stay** on average.
+- Returning guests are only about 3% of all bookings.
+- Some completed stays don't have a revenue value (see Section 5). About 99.5% of new-guest stays have one, but only about 90.6% of returning-guest stays do, so the returning-guest revenue average is based on slightly less complete data.
+
+### Next Steps for EDA
+
+- Look at ADR by room type and the share of estimated revenue from each market segment
+- Explore other factors that may relate to cancellations (for example customer type, distribution channel, and special requests)
+- Write short takeaways under each chart in the notebook
+
+## 8. Data Limitations
+
+- **No original booking ID.** The source data has no booking ID. `booking_id` is a row number I added, so it can't be matched to the hotels' own records.
 - **Estimated room revenue is not actual revenue.** It is ADR multiplied by the number of nights. It doesn't include meals, extra charges, discounts, taxes, or cancellation fees, and it assumes the ADR applied to every night of the stay.
 - **Unusual records aren't necessarily wrong.** High ADR values, zero-ADR stays, zero-night stays, and zero-guest bookings could be real situations or data entry problems. I flagged or kept them instead of deciding which is true.
 - **Assumptions about missing values.** Missing `children` values were treated as 0, and missing `country` values were labeled `"Unknown"`. Missing `agent` and `company` values are treated as "none recorded," but some may simply be missing data. This is especially true for the 3,167 TA/TO bookings with no agent.
@@ -164,27 +283,28 @@ Instead of deleting questionable rows, I created three True/False flags. This ke
 - **`Undefined` categories.** The meaning of `Undefined` in `meal`, `market_segment`, and `distribution_channel` isn't explained in the Kaggle description.
 - **Limited scope.** The data covers only two hotels between July 2015 and August 2017, so results may not apply to other hotels or more recent years.
 
-## 8. Repository Structure
+## 9. Repository Structure
 
 ```
 ├── dataset/
 │   └── hotel_booking_cleaned.csv     # Cleaned dataset (119,390 rows × 41 columns)
 ├── notebooks/
-│   └── 01_data_cleaning.ipynb        # Data quality assessment, cleaning, and preparation
+│   ├── 01_data_cleaning.ipynb        # Data quality assessment, cleaning, and preparation
+│   └── 02_exploratory_data_analysis.ipynb  # Exploratory data analysis (in progress)
 └── README.md
 ```
 
 The original `hotel_booking.csv` file is not included in this repository because it contains customer names, emails, phone numbers, and credit card numbers. It can be downloaded from the Kaggle link above.
 
-## 9. Project Status and Next Steps
+## 10. Project Status and Next Steps
 
 | Stage | Status |
 |---|---|
 | Data quality assessment | Completed |
 | Data cleaning | Completed |
 | Data preparation and export | Completed |
-| Exploratory data analysis | Planned |
+| Exploratory data analysis | In progress |
 | Tableau dashboard | Planned |
 | Business findings and recommendations | Planned |
 
-Next, I plan to explore cancellation rates, booking lead times, seasonal demand, and ADR patterns in a new notebook. After that, I'll build a Tableau dashboard and write up my findings and recommendations.
+So far, the EDA covers overall booking and cancellation numbers, market segments, seasonal trends, lead time, deposit type, and returning guests. Next, I'll finish the EDA (room types, revenue by market segment, and other cancellation factors), then build a Tableau dashboard and write up my findings and recommendations.
